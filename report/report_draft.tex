@@ -1,0 +1,86 @@
+% =====================================================================================
+% DRAFT of the report body, to paste into the official AN2DL Overleaf template.
+% Keep the template unchanged (title block, team members, layout): only the sections go here.
+% Upload the PNG files of results/figures/ to the Overleaf project, in a folder called figures/.
+% Every [TODO ...] must be filled after running notebooks 03 and 04 and reading the leaderboard.
+% Limit: 3 pages excluding references.
+% =====================================================================================
+
+\section{Introduction}
+The task is to classify $256\times256$ RGB images of galaxies from the SPAGHETTI-1 telescope into ten morphological classes, evaluated with the weighted F1 score. The challenge description warns that the training archive and the new observations do not look alike, and that not every training entry can be trusted. We therefore started from the data: we looked for corrupted training images and for systematic differences between training and test images, and designed the cleaning, the augmentation and the validation around what we found. Our model is an EfficientNet-B0 pre-trained on ImageNet~\cite{tan2019efficientnet}, fine-tuned with augmentation targeted at those differences, combined in a 5-fold ensemble with test-time augmentation.
+
+\section{Problem Analysis}
+\textbf{Data and metric.} The training set has 4,328 labelled images, the test set 14,736. The classes are imbalanced (744 Gnocchi vs.\ 83 Penne, about 9:1). The weighted F1 score averages the per-class F1 scores weighted by class frequency: errors on large classes cost most, but, unlike accuracy, a majority-class predictor scores only 0.05.
+
+\textbf{Corrupted images (``Area 51'').} 332 training images (7.7\%) show a cartoon alien face over the galaxy. We found them with two independent methods: a colour rule (fraction of pale beige pixels above 0.075) proposes candidates, and image retrieval~\cite{lecture7} with the pooled embedding of a pre-trained EfficientNet-B0 confirms them (cosine similarity to the average candidate embedding above 0.55). The similarities form two groups separated by a wide gap (0.45--0.65); the 17 candidates rejected by the embedding are bright yellowish galaxies, i.e.\ false positives of the colour rule. No test image is close to the aliens. The aliens are spread evenly (about 30 per class), so the smallest class loses a third of its images.
+
+\textbf{A class-dependent overexposure.} The brightness histogram of the training images has a second mode absent from the test set. These 1,061 clean images (27\%) are overexposed by a factor of about 2: the sky level goes from 35 to 75 (of 255), the noise doubles and the galaxy cores saturate. They are almost all in four classes (Gnocchi, Ravioli, both Fusilli: about 40\% of each, against at most a few percent elsewhere), while under 4\% of the test images are as bright (Figure~\ref{fig:disturbance}). This is a shortcut: a network can learn ``overexposed $\Rightarrow$ one of four classes'', which helps on the training distribution and hurts on the test set.
+
+\textbf{Colour distortions in the test set.} Many test galaxies are green, purple, pink or cyan, and a few images contain coloured blocks; the training set has almost none.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/disturbance_by_class.png}
+  \caption{Share of overexposed images per class in the clean training set; dashed: share of equally bright test images.}
+  \label{fig:disturbance}
+\end{figure}
+
+\section{Method}
+\textbf{Validation.} A stratified 80/20 split of the clean images. Because the test images are not overexposed, every model is selected and compared on the \emph{normal} validation images only (594 images): on all validation images, the shortcut is rewarded.
+
+\textbf{Baseline: frozen backbone.} EfficientNet-B0 with a new classifier (dropout + linear layer), backbone frozen (transfer learning~\cite{lecture7}). Since the frozen backbone maps each image to a fixed 1280-dimensional embedding, we computed the embeddings once and trained only the classifier, which made each experiment take seconds and let us measure the data decisions cheaply.
+
+\textbf{Fine-tuning.} Phase 1 trains the classifier with the backbone frozen (Adam, $10^{-3}$); phase 2 fine-tunes all stages (AdamW, $10^{-4}$, weight decay $10^{-4}$, cosine schedule, batch-norm statistics frozen), with label smoothing 0.1 and early stopping on the validation weighted F1 score.
+
+\textbf{Augmentation} (on the GPU, image by image, Figure~\ref{fig:augmentation}): rotation by any angle and mirroring (galaxies have no orientation), small zoom and shift; brightness, contrast and saturation changes and \emph{hue rotations around the gray axis}, which turn a yellow galaxy into a green or purple one like the test distortions; random blur and noise, so that the noise level of the training images carries no information; random coloured rectangles, like the test blocks.
+
+\textbf{Handling the overexposure.} We compared three variants: (A) keep all clean images; (B) remove the overexposed ones; (C) keep them and overexpose normal images at random during training ($\times1.6$--$2.6$), with a probability per class chosen so that every class ends up with the same share of overexposed images, which removes the shortcut without discarding data.
+
+\textbf{Inference.} Test-time augmentation averages the predicted probabilities over the 8 symmetries of the square; the final model averages the five models of a stratified 5-fold cross-validation~\cite{lecture3}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/augmentation_examples.png}
+  \caption{Training augmentation: original image (left) and four random draws.}
+  \label{fig:augmentation}
+\end{figure}
+
+\section{Experiments and Results}
+Table~\ref{tab:results} summarises the experiments. With frozen features, removing the aliens gains about 0.01; removing the overexposed images gives the best score on normal images (+0.025) and the worst on all validation images ($-0.04$), which confirms the shortcut; the public leaderboard agrees (0.484 $\rightarrow$ 0.516). The leaderboard scores are about 0.07 below the validation scores, as expected from the colour distortions of the test set, which the frozen model was never trained for. Exposure correction (rescaling each image to the normal sky level) did not help the frozen features, and class weights left the weighted F1 unchanged while raising the macro F1 by 0.02. [TODO: fine-tuning results of notebook 03: which variant wins, gain of fine-tuning over the frozen baseline, effect of TTA.] [TODO: 5-fold CV score of notebook 04 (mean $\pm$ std) and final public/private leaderboard score.]
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lccc}
+    \hline
+    Model & Val F1 (normal) & Val F1 (all) & Public LB \\
+    \hline
+    Majority class & 0.050 & -- & -- \\
+    Frozen B0, aliens kept & 0.546 & 0.525 & -- \\
+    Frozen B0, aliens removed & 0.555 & 0.534 & 0.484 \\
+    \quad + overexposed removed & 0.580 & 0.494 & 0.516 \\
+    \quad + class weights & 0.557 & 0.535 & -- \\
+    Fine-tuned B0 + TTA, variant A & [TODO] & [TODO] & [TODO] \\
+    Fine-tuned B0 + TTA, variant B & [TODO] & [TODO] & [TODO] \\
+    Fine-tuned B0 + TTA, variant C & [TODO] & [TODO] & [TODO] \\
+    5-fold ensemble + TTA (final) & [TODO] & -- & [TODO] \\
+    \hline
+  \end{tabular}
+  \caption{Weighted F1 scores. ``Normal'': validation images that are neither aliens nor overexposed.}
+  \label{tab:results}
+\end{table}
+
+\section{Discussion}
+[TODO, after notebook 03/04: which classes are confused (expected: Gnocchi/Ravioli, the three spiral classes, Linguine/Lasagna); what Grad-CAM shows (focus on the galaxy rather than on the background noise or the stars, also on colour-distorted test images); how close the validation score and the leaderboard score are.] The main limitation is that our validation images, even the normal ones, do not contain the colour distortions of the test set, so the local score is optimistic; we relied on the leaderboard to choose between close variants.
+
+\section{Conclusions}
+Looking at the data first paid off: two of the three problems we found (the alien images and the class-dependent overexposure) are invisible in the training accuracy and only appear when training and test images are compared. Cleaning, a test-like validation set and augmentation targeted at the observed differences were the main levers. [TODO: one sentence with the final score.]
+
+\section*{Contributions}
+[TODO: who did what, for each team member.]
+
+% ----- references (add to the template's bibliography) -----
+% @inproceedings{tan2019efficientnet, title={EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks}, author={Tan, Mingxing and Le, Quoc}, booktitle={ICML}, year={2019}}
+% @misc{lecture7, title={AN2DL Lab, Lecture 7: Transfer Learning and Fine-Tuning; Image Augmentation and Image Retrieval}, year={2026}}
+% @misc{lecture3, title={AN2DL Lab, Lecture 3: Cross Validation and Tuning}, year={2026}}
+% @inproceedings{selvaraju2017gradcam, title={Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization}, author={Selvaraju, Ramprasaath R. and others}, booktitle={ICCV}, year={2017}}
