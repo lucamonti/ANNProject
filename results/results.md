@@ -15,6 +15,6 @@ Validation = the 594 *normal* validation images (stratified 80/20 split of the c
 | 8 | 03 | fine-tuned EfficientNet-B0, TTA | C. overexposure simulated in every class (13.5 min) | 0.816 (no TTA 0.807, macro 0.792) | 0.788 | `03_C_finetuned_tta.csv` | |
 | 8b | — | average of 03 A + C probabilities | — | — | — | `03_ensemble_AC.csv` | |
 | 8c | — | average of 03 A + B + C probabilities | — | — | — | `03_ensemble_ABC.csv` | |
-| 10b | — | ConvNeXt (½) + B0 A (¼) + B0 C (¼) probabilities | — | — | — | `ensemble_convnext_b0.csv` | |
+| 10b | — | ConvNeXt (½) + B0 A (¼) + B0 C (¼) probabilities | — | — | — | `ensemble_convnext_b0.csv` | 0.8459 |
 | 10 | 03b | fine-tuned ConvNeXt-Tiny, TTA | variant A recipe, FT lr 5e-5 (69 min on M5 Pro) | **0.841** (no TTA 0.833, macro 0.824) | 0.842 | `03b_convnext_tiny_tta.csv` | **0.8433** |
-| 11 | 04 | 5-fold ensemble, TTA | best network (03/03b) + best variant (A) | (CV mean ± std) | | `final_ensemble_tta.csv` | |
+| 11 | 04 | 5-fold ConvNeXt-Tiny ensemble, TTA | variant A; early stopping patience 8 (folds 3-5 stopped at FT epochs 20-25) | CV 0.831 ± 0.017 (OOF 0.831, macro 0.810) | — | `final_ensemble_tta.csv` | **0.8499** |
