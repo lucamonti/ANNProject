@@ -18,3 +18,7 @@ Validation = the 594 *normal* validation images (stratified 80/20 split of the c
 | 10b | — | ConvNeXt (½) + B0 A (¼) + B0 C (¼) probabilities | — | — | — | `ensemble_convnext_b0.csv` | 0.8459 |
 | 10 | 03b | fine-tuned ConvNeXt-Tiny, TTA | variant A recipe, FT lr 5e-5 (69 min on M5 Pro) | **0.841** (no TTA 0.833, macro 0.824) | 0.842 | `03b_convnext_tiny_tta.csv` | **0.8433** |
 | 11 | 04 | 5-fold ConvNeXt-Tiny ensemble, TTA | variant A; early stopping patience 8 (folds 3-5 stopped at FT epochs 20-25) | CV 0.831 ± 0.017 (OOF 0.831, macro 0.810) | — | `final_ensemble_tta.csv` | **0.8499** |
+| 12 | 05 | ConvNeXt-Tiny + pseudo-labels (teacher: 03b), full 30-epoch schedule | 8,837 pseudo-labelled test images, ratio 0.5 | 0.843 (vs 0.841 teacher) | 0.833 | `05_convnext_pseudo_tta.csv` | **0.8538** |
+| 12b | — | average of 04 run 1 ensemble + 05 | — | — | — | `ensemble_final_run1_and_05.csv` | **0.8544** |
+| 13 | 04 | **final run 2**: 5-fold ConvNeXt-Tiny + pseudo-labels (teacher: run 1 + 05), full 30-epoch schedule | 8,836 pseudo-labels, ratio 0.5 | CV 0.854 ± 0.011 (OOF 0.854, macro 0.837; slightly optimistic, see notebook) | — | `final_ensemble_convnext_tiny_A_pl_tta.csv` | **0.8575** |
+| 13b | 04 | same, geometric mean of the 5 models | — | — | — | `final_ensemble_convnext_tiny_A_pl_geometric_tta.csv` | **0.8583** (best) |

@@ -45,3 +45,17 @@ Each answer is what you should be able to say in your own words. Every team memb
 ## Rules
 
 **External data or space-specific models?** No: only the competition data; EfficientNet-B0 ImageNet weights are a general-purpose pre-trained model (rule 3).
+
+## Added after the final runs
+
+**Why ConvNeXt-Tiny in the end?** Same recipe, bigger and more modern network: validation 0.817 → 0.841, leaderboard 0.825 → 0.843. ConvNeXt is a ResNet redesigned with ideas from transformers: large 7×7 depthwise convolutions, LayerNorm instead of BatchNorm, inverted bottlenecks (wide in the middle), GELU, fewer activations. 28M parameters vs 4M for EfficientNet-B0; about 7× slower to train on the Mac. Fine-tuning learning rate halved (5e-5): stronger pre-trained features, smaller steps.
+
+**Why did you drop early stopping in the final run?** Early stopping watches the validation score; with ~590 validation images per fold that score jumps by ±0.01–0.02 from epoch to epoch, so three of the five first-run models stopped around epoch 20 of 40, while the learning rate was still high. With a cosine schedule the last epochs (small learning rate) are where the model settles; training the full schedule gave CV 0.854 ± 0.011 instead of 0.831 ± 0.017.
+
+**What is pseudo-labelling and why does it help here?** Semi-supervised self-training: a trained teacher predicts the 14,736 unlabelled test images; for each predicted class, its 60% most confident images become extra training data (per class, so easy classes are not over-represented); each epoch mixes all real labelled images with a fresh random half-size sample of pseudo-labelled ones. The student learns from images with the *test* distribution (colour distortions), which the training set lacks: same model, leaderboard 0.843 → 0.854, while validation barely moved (0.841 → 0.843) because the validation images do not have those distortions. Risk: confirmation of the teacher's mistakes; limited by keeping only confident predictions and real labels at double weight.
+
+**Is it allowed?** Rule 2 allows only the competition data: the test images are competition data. Kaggle forbids hand-labelling the test set; pseudo-labels are model predictions, no human labels.
+
+**Why is the final cross-validation slightly optimistic?** The teacher (first-run ensemble) had been trained on the images used for validation in the second run, and its knowledge reaches the student through the pseudo-labels. The leaderboard (0.858) is the unbiased check, and it agrees with the CV (0.854).
+
+**Arithmetic vs geometric mean of the ensemble?** Geometric = average of log-probabilities: a class needs all models to agree to win. Here it changed 0.15% of the predictions and the score by < 0.001.
