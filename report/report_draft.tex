@@ -7,7 +7,7 @@
 % =====================================================================================
 
 \section{Introduction}
-The task is to classify $256\times256$ RGB images of galaxies from the SPAGHETTI-1 telescope into ten morphological classes, evaluated with the weighted F1 score. The challenge description warns that the training archive and the new observations do not look alike, and that not every training entry can be trusted. We therefore started from the data: we looked for corrupted training images and for systematic differences between training and test images, and designed the cleaning, the augmentation and the validation around what we found. Our model is an EfficientNet-B0 pre-trained on ImageNet~\cite{tan2019efficientnet}, fine-tuned with augmentation targeted at those differences, combined in a 5-fold ensemble with test-time augmentation.
+The task is to classify $256\times256$ RGB images of galaxies from the SPAGHETTI-1 telescope into ten morphological classes, evaluated with the weighted F1 score. The challenge description warns that the training archive and the new observations do not look alike, and that not every training entry can be trusted. We therefore started from the data: we looked for corrupted training images and for systematic differences between training and test images, and designed the cleaning, the augmentation and the validation around what we found. Our model is a ConvNeXt-Tiny~\cite{liu2022convnext} pre-trained on ImageNet, fine-tuned with augmentation targeted at those differences, combined in a 5-fold ensemble with test-time augmentation; an EfficientNet-B0~\cite{tan2019efficientnet} served to develop the recipe.
 
 \section{Problem Analysis}
 \textbf{Data and metric.} The training set has 4,328 labelled images, the test set 14,736. The classes are imbalanced (744 Gnocchi vs.\ 83 Penne, about 9:1). The weighted F1 score averages the per-class F1 scores weighted by class frequency: errors on large classes cost most, but, unlike accuracy, a majority-class predictor scores only 0.05.
@@ -36,6 +36,8 @@ The task is to classify $256\times256$ RGB images of galaxies from the SPAGHETTI
 
 \textbf{Handling the overexposure.} We compared three variants: (A) keep all clean images; (B) remove the overexposed ones; (C) keep them and overexpose normal images at random during training ($\times1.6$--$2.6$), with a probability per class chosen so that every class ends up with the same share of overexposed images, which removes the shortcut without discarding data.
 
+\textbf{Larger network.} With the best recipe fixed, we replaced EfficientNet-B0 (4M parameters) by ConvNeXt-Tiny (28M), a modernised ResNet with $7\times7$ depthwise convolutions and LayerNorm, with a fine-tuning learning rate halved to $5\cdot10^{-5}$.
+
 \textbf{Inference.} Test-time augmentation averages the predicted probabilities over the 8 symmetries of the square; the final model averages the five models of a stratified 5-fold cross-validation~\cite{lecture3}.
 
 \begin{figure}[t]
@@ -46,7 +48,7 @@ The task is to classify $256\times256$ RGB images of galaxies from the SPAGHETTI
 \end{figure}
 
 \section{Experiments and Results}
-Table~\ref{tab:results} summarises the experiments. With frozen features, removing the aliens gains about 0.01; removing the overexposed images gives the best score on normal images (+0.025) and the worst on all validation images ($-0.04$), which confirms the shortcut; the public leaderboard agrees (0.484 $\rightarrow$ 0.516). The leaderboard scores are about 0.07 below the validation scores, as expected from the colour distortions of the test set, which the frozen model was never trained for. Exposure correction (rescaling each image to the normal sky level) did not help the frozen features, and class weights left the weighted F1 unchanged while raising the macro F1 by 0.02. [TODO: fine-tuning results of notebook 03: which variant wins, gain of fine-tuning over the frozen baseline, effect of TTA.] [TODO: 5-fold CV score of notebook 04 (mean $\pm$ std) and final public/private leaderboard score.]
+Table~\ref{tab:results} summarises the experiments. With frozen features, removing the aliens gains about 0.01; removing the overexposed images gives the best score on normal images (+0.025) and the worst on all validation images ($-0.04$), which confirms the shortcut; the public leaderboard agrees (0.484 $\rightarrow$ 0.516). The leaderboard scores are about 0.07 below the validation scores, as expected from the colour distortions of the test set, which the frozen model was never trained for. Exposure correction (rescaling each image to the normal sky level) did not help the frozen features, and class weights left the weighted F1 unchanged while raising the macro F1 by 0.02. Fine-tuning the whole network with our augmentation raises the validation score from 0.555 to 0.817 and the leaderboard score from 0.484 to 0.825; the leaderboard is now \emph{above} the validation score, i.e.\ the colour augmentation closed the gap caused by the test distortions. With fine-tuning, keeping the overexposed images (A) beats removing them (B) on validation (0.817 vs 0.801) and on the leaderboard (0.825 vs 0.818), and simulating the overexposure in every class (C) matches A (0.816): with enough augmentation the network no longer relies on the shortcut (variant A scores 0.810 on all validation images and 0.811 on the normal ones), and the extra data helps. Test-time augmentation adds 0.001--0.009. ConvNeXt-Tiny with the recipe of A reaches 0.841 (+0.024 over EfficientNet-B0), at the cost of $\approx7\times$ longer training (69 vs 11 minutes on an Apple M5 Pro). [TODO: 5-fold CV score of notebook 04 (mean $\pm$ std) and final public/private leaderboard score.]
 
 \begin{table}[t]
   \centering
@@ -60,10 +62,11 @@ Table~\ref{tab:results} summarises the experiments. With frozen features, removi
     Frozen B0, aliens removed & 0.555 & 0.534 & 0.484 \\
     \quad + overexposed removed & 0.580 & 0.494 & 0.516 \\
     \quad + class weights & 0.557 & 0.535 & -- \\
-    Fine-tuned B0 + TTA, variant A & [TODO] & [TODO] & [TODO] \\
-    Fine-tuned B0 + TTA, variant B & [TODO] & [TODO] & [TODO] \\
-    Fine-tuned B0 + TTA, variant C & [TODO] & [TODO] & [TODO] \\
-    5-fold ensemble + TTA (final) & [TODO] & -- & [TODO] \\
+    Fine-tuned B0 + TTA, variant A & 0.817 & 0.810 & 0.825 \\
+    Fine-tuned B0 + TTA, variant B & 0.801 & 0.626 & 0.818 \\
+    Fine-tuned B0 + TTA, variant C & 0.816 & 0.788 & [TODO] \\
+    Fine-tuned ConvNeXt-T + TTA, variant A & 0.841 & 0.842 & 0.843 \\
+    5-fold ConvNeXt-T ensemble + TTA (final) & [TODO] & -- & [TODO] \\
     \hline
   \end{tabular}
   \caption{Weighted F1 scores. ``Normal'': validation images that are neither aliens nor overexposed.}
@@ -71,7 +74,7 @@ Table~\ref{tab:results} summarises the experiments. With frozen features, removi
 \end{table}
 
 \section{Discussion}
-[TODO, after notebook 03/04: which classes are confused (expected: Gnocchi/Ravioli, the three spiral classes, Linguine/Lasagna); what Grad-CAM shows (focus on the galaxy rather than on the background noise or the stars, also on colour-distorted test images); how close the validation score and the leaderboard score are.] The main limitation is that our validation images, even the normal ones, do not contain the colour distortions of the test set, so the local score is optimistic; we relied on the leaderboard to choose between close variants.
+The hardest class is Spaghetti (irregular, disturbed galaxies: F1 0.35, recall 0.24 for ConvNeXt-Tiny), mostly predicted as a loose spiral (Riccioli): an irregular galaxy is defined by what it is not, and the class is small (183 clean images). The spiral classes are confused with each other (Fusilli stretti 0.78, Riccioli 0.75), since the tightness of the arms is a matter of degree, while the smooth and edge-on classes exceed 0.92. Grad-CAM~\cite{selvaraju2017gradcam} shows that the network attends to the galaxy rather than to the background noise or the stars, also on colour-distorted test images. [TODO: gap between 5-fold CV and leaderboard.] The main limitation is that our validation images, even the normal ones, do not contain the colour distortions of the test set, so the local score is optimistic; we relied on the leaderboard to choose between close variants.
 
 \section{Conclusions}
 Looking at the data first paid off: two of the three problems we found (the alien images and the class-dependent overexposure) are invisible in the training accuracy and only appear when training and test images are compared. Cleaning, a test-like validation set and augmentation targeted at the observed differences were the main levers. [TODO: one sentence with the final score.]
@@ -81,6 +84,7 @@ Looking at the data first paid off: two of the three problems we found (the alie
 
 % ----- references (add to the template's bibliography) -----
 % @inproceedings{tan2019efficientnet, title={EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks}, author={Tan, Mingxing and Le, Quoc}, booktitle={ICML}, year={2019}}
+% @inproceedings{liu2022convnext, title={A ConvNet for the 2020s}, author={Liu, Zhuang and Mao, Hanzi and Wu, Chao-Yuan and Feichtenhofer, Christoph and Darrell, Trevor and Xie, Saining}, booktitle={CVPR}, year={2022}}
 % @misc{lecture7, title={AN2DL Lab, Lecture 7: Transfer Learning and Fine-Tuning; Image Augmentation and Image Retrieval}, year={2026}}
 % @misc{lecture3, title={AN2DL Lab, Lecture 3: Cross Validation and Tuning}, year={2026}}
 % @inproceedings{selvaraju2017gradcam, title={Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization}, author={Selvaraju, Ramprasaath R. and others}, booktitle={ICCV}, year={2017}}

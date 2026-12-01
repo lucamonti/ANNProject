@@ -1,0 +1,2 @@
+,Val F1 weighted (normal),"Val F1 weighted (normal, TTA)","Val F1 macro (normal, TTA)",Val F1 weighted (all),Epochs (TL + FT),Minutes
+convnext_tiny,0.8329522280445105,0.8411839347547025,0.8244025342341853,0.8417425470780061,46.0,69.0258311788241
