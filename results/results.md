@@ -22,3 +22,5 @@ Validation = the 594 *normal* validation images (stratified 80/20 split of the c
 | 12b | — | average of 04 run 1 ensemble + 05 | — | — | — | `ensemble_final_run1_and_05.csv` | **0.8544** |
 | 13 | 04 | **final run 2**: 5-fold ConvNeXt-Tiny + pseudo-labels (teacher: run 1 + 05), full 30-epoch schedule | 8,836 pseudo-labels, ratio 0.5 | CV 0.854 ± 0.011 (OOF 0.854, macro 0.837; slightly optimistic, see notebook) | — | `final_ensemble_convnext_tiny_A_pl_tta.csv` | **0.8575** |
 | 13b | 04 | same, geometric mean of the 5 models | — | — | — | `final_ensemble_convnext_tiny_A_pl_geometric_tta.csv` | **0.8583** (best) |
+| 14 | 07 (Mac) | 5-fold **ConvNeXt-Tiny pre-trained on ImageNet-22k** (timm `convnext_tiny.fb_in22k_ft_in1k`) + pseudo-labels (teacher: run 2), geometric mean | same folds and recipe as run 2; 8,838 pseudo-labels; ~8.5 h on M5 Pro | CV 0.8575 ± 0.014 (OOF 0.858, macro 0.844; slightly optimistic) | — | `07_convnext_tiny_in22k_256_geometric_tta.csv` | **0.8652** (best) |
+| 14b | — | 14 + run 2 (13b), geometric mean, equal weights | — | — | — | `07_convnext_tiny_in22k_256_plus_previous_geometric_tta.csv` | 0.8632 |

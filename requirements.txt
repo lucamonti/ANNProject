@@ -7,3 +7,5 @@ seaborn
 pillow
 jupyterlab
 torchinfo
+timm
+papermill

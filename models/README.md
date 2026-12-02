@@ -13,6 +13,8 @@ Every `*_test_probs.npy`: shape (14736, 10), float32; rows in the order of `data
 | `03_C_test_probs.npy` | notebook 03, EfficientNet-B0, variant C | 0.816 | - |
 | `03b_convnext_tiny_test_probs.npy` | notebook 03b, ConvNeXt-Tiny, variant A | 0.841 | 0.8433 |
 | `final_convnext_tiny_A_fold1..5_test_probs.npy` | notebook 04, first run (Dec 1): 5-fold ConvNeXt-Tiny, variant A | CV 0.831 +- 0.017 | mean of the 5 = `final_ensemble_tta.csv`: **0.8499** |
+| `07_convnext_tiny_in22k_256_fold1..5_test_probs.npy` | notebook 07 on the Mac (Dec 2): 5-fold ConvNeXt-Tiny ImageNet-22k + pseudo-labels (teacher: run 2) | CV 0.8575 +- 0.014 | geometric mean of the 5 = `07_convnext_tiny_in22k_256_geometric_tta.csv`: **0.8652** |
+| `07_convnext_tiny_in22k_256_fold1..5_oof_probs.npy` | same run: probabilities of each fold's normal validation images (out-of-fold), in fold order | | |
 
 Note: in the older version of notebook 04 these five files were called `final_fold1_test_probs.npy` ... `final_fold5_test_probs.npy`;
 the network name was added to the file names before the run. Same content.
