@@ -1,0 +1,208 @@
+% =====================================================================================
+% AN2DL challenge report: CONTENT for the official Overleaf template (do not change the template's layout).
+%   1. Fill the title block (team name, names, student IDs, Kaggle usernames) in the template itself.
+%   2. Remove \showrules (as the rules ask).
+%   3. Replace the template's Sections 1-3 with BLOCK 1 below (keep the template's \mainbodyend after it).
+%   4. Replace the template's appendix (A, B, C) with BLOCK 2.
+%   5. Add the BibTeX entries of BLOCK 3 to the template's .bib file (and delete the LeCun example if unused).
+% Tables use booktabs (\toprule ...), like the template's own tables. Every [TODO] must be filled.
+% =====================================================================================
+
+% ============================== BLOCK 1: main body ==============================
+\section{Dataset Description}
+4,328 labelled $256\times256$ RGB galaxy images in ten morphological classes (named after pasta shapes) and 14,736 unlabelled test images; the metric is the weighted F1 score. The classes are imbalanced (744 Gnocchi vs.\ 83 Penne). The training set contains 332 images (7.7\%) hidden by a cartoon alien face, and 1,061 clean images (27\%), almost all in four classes, overexposed by a factor of about two; the test set has neither, but many test galaxies are colour-shifted (green, purple, cyan) and a few contain coloured blocks.
+
+\section{Pre-processing}
+\textbf{Aliens removed.} A colour rule (more than 7.5\% pale beige pixels) proposes candidates and image retrieval confirms them (cosine similarity above 0.55 between pre-trained EfficientNet-B0 embeddings and their mean; the two groups are separated by a wide gap).
+\textbf{Test-like validation.} The overexposed images stay in training (E02) but are left out of every validation set: all offline scores are computed on the \emph{normal} validation images only, since on overexposed ones the class shortcut is rewarded.
+Images are resized (bilinear) to each network's input size and normalised with its pre-training statistics.
+
+\section{Experiments Log}
+Our final submission is a weighted geometric mean of four 5-fold runs of three families (20 models: ConvNeXt-Tiny and -Base pre-trained on ImageNet-22k, EfficientNetV2-S, DINOv2 ViT-B/14), all trained with pseudo-labelled test images and predicted with 8-view test-time augmentation (TTA). It scores \textbf{0.8763} on the public leaderboard.
+
+\par\smallskip\noindent{\small
+\begin{tabular}{@{}lp{0.82\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Setting} \\
+\midrule
+Data split & stratified 80/20 hold-out of the clean images (E01--E03, E05--E06 screening); stratified 5-fold CV, seed 42 (E04 on) \\
+Metric & weighted F1 on the normal validation images, higher is better; 5-fold runs: mean $\pm$ std over the folds \\
+Repetitions & one seed per configuration; the fold std ($\approx$0.015) shows the variability \\
+Training defaults & head only (Adam $10^{-3}$, $\le$15 epochs), then whole network (AdamW, weight decay $10^{-4}$, cosine schedule, batch-norm statistics frozen); label smoothing 0.1, dropout 0.3; the augmentation of E02; 8-view TTA \\
+Compute & Apple M5 Pro (E01--E04, about 70 min per ConvNeXt-Tiny model); Colab A100 (E05 on, 15--25 min per fold) \\
+\bottomrule
+\end{tabular}}\par\smallskip
+
+\subsection{E01: Frozen baseline and data checks}
+EfficientNet-B0~\cite{tan2019efficientnet} (ImageNet) with a frozen backbone and a linear head trained on cached embeddings: seconds per run, used to measure the data decisions. Removing the aliens helps. Removing the overexposed images gives the best score on normal validation images but the worst on all of them (0.494): overexposure is a class shortcut. The leaderboard agrees.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+Frozen EfficientNet-B0, aliens kept & 0.546 & -- \\
+Frozen EfficientNet-B0, aliens removed (baseline) & 0.555 & 0.4844 \\
+\quad + overexposed images removed & 0.580 & 0.5162 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E02: Fine-tuning with augmentation targeted at the test set}
+We fine-tune the whole network (learning rate $10^{-4}$, larger than in the labs: galaxies are far from ImageNet) with augmentation answering each observed difference: any rotation and mirroring (no orientation in space); hue rotation around the gray axis, brightness, contrast and saturation (colour-shifted test galaxies); blur and noise (the training images are noisier); random coloured rectangles (test blocks). For the overexposure we compare (A) keeping all images, (B) removing the overexposed ones, and (C) overexposing normal images at random with a class-dependent probability so that every class has the same share, which removes the shortcut without losing data. With augmentation, A is best: the network no longer relies on the shortcut (0.810 on all validation images) and the extra data helps. The leaderboard is now above the offline score: the hue rotation closes the colour gap.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+Fine-tuned EfficientNet-B0 + TTA, (A) all images & 0.817 & 0.8253 \\
+\quad (B) overexposed images removed & 0.801 & 0.8177 \\
+\quad (C) overexposure simulated in every class & 0.816 & -- \\
+Fine-tuned ConvNeXt-Tiny~\cite{liu2022convnext} + TTA, recipe A, learning rate $5\cdot10^{-5}$ & 0.841 & 0.8433 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E03: Pseudo-labelling}
+The normal validation images lack the test distortions, so we let the network learn from the test images~\cite{lee2013pseudo}: a teacher predicts them, the 60\% most confident images \emph{of each predicted class} become pseudo-labelled (so the easy classes are not over-represented), and each epoch adds a fresh sample half the size of the labelled set. Offline barely moves; the leaderboard gains 0.011.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+ConvNeXt-Tiny + pseudo-labels (8,837 test images; teacher: E02) & 0.843 & 0.8538 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E04: 5-fold ensembles and the full schedule}
+Five models on five folds, averaged. Early stopping on folds of $\approx$590 images, whose score jumps by 0.01--0.02 between epochs, stopped three of five models halfway through the cosine schedule; we then trained the full schedule (30 epochs) without early stopping, with pseudo-labels from the first ensemble, and averaged the folds with a geometric mean. From here, the teacher of each run is the best ensemble so far, so the offline score is slightly optimistic.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+5-fold ConvNeXt-Tiny, early stopping & 0.831 $\pm$ 0.017 & 0.8499 \\
+5-fold ConvNeXt-Tiny + pseudo-labels, full schedule & 0.854 $\pm$ 0.011 & 0.8583 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E05: Stronger pre-training and resolution}
+On a GPU we screened timm~\cite{wightman2019timm} models pre-trained on ImageNet-22k and larger inputs on the E02 split, then ran the best in 5 folds. ImageNet-22k pre-training and a 384-pixel input (images upsampled) both help.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+ConvNeXt-Tiny ImageNet-22k, 256 px & 0.845 & 0.8577 \\
+ConvNeXt-Base ImageNet-22k, 256 px / 384 px & 0.854 / 0.861 & 0.8599 / 0.8659 \\
+EfficientNetV2-S~\cite{tan2021efficientnetv2}, 384 px & 0.851 & 0.8622 \\
+5-fold ConvNeXt-Tiny ImageNet-22k, 256 px & 0.857 $\pm$ 0.014 & 0.8652 \\
+5-fold ConvNeXt-Base ImageNet-22k, 384 px & 0.857 $\pm$ 0.017 & 0.8670 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E06: Other families}
+Networks of different families make different mistakes, which an ensemble can average out. We screened larger CNNs and vision transformers on the same split; the DINOv2 models use layer-wise learning-rate decay (0.75--0.8) and a learning rate of 2--$3\cdot10^{-5}$. DINOv2 ViT-B/14~\cite{oquab2024dinov2} (self-supervised on general web images) is the best; the larger models are not better.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+DINOv2 ViT-B/14, 448 px & 0.876 & 0.8678 \\
+DINOv2 ViT-L/14, 392 px & 0.863 & 0.8559 \\
+ConvNeXt-Large ImageNet-22k / ConvNeXtV2-Base, 384 px & 0.861 / 0.856 & 0.8606 / 0.8641 \\
+EVA-02-Base, 448 px & 0.850 & 0.8552 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E07: 5-fold runs of the two new families}
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+5-fold EfficientNetV2-S, 384 px & 0.868 $\pm$ 0.018 & 0.8700 \\
+5-fold DINOv2 ViT-B/14, 448 px (learning rate $3\cdot10^{-5}$, layer decay 0.75) & 0.871 $\pm$ 0.017 & 0.8711 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E08: Ensemble of families (final)}
+A weighted geometric mean of the four 5-fold runs. The weights follow a rule fixed in advance: runs within 0.005 of the best out-of-fold F1 count double (EfficientNetV2-S and DINOv2). As a check, the rule ranks 6th of 255 weightings, and the best weighting is only 0.001 higher, less than the fold std, so we keep the rule. A label-shift correction (EM re-estimation of the test class proportions~\cite{saerens2002adjusting}) lowered the leaderboard score and is not used.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+ConvNeXt-T + ConvNeXt-B + EfficientNetV2-S, equal weights & 0.869 $\pm$ 0.015 & 0.8724 \\
+\quad + DINOv2 ViT-B/14, equal weights & 0.874 $\pm$ 0.013 & 0.8737 \\
+\quad + DINOv2 ViT-B/14, weights 1:1:2:2 (\textbf{final}) & 0.877 $\pm$ 0.015 & \textbf{0.8763} \\
+\quad final + label-shift correction & -- & 0.8750 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\subsection{E09: Three ideas that did not help}
+Error analysis (out-of-fold) showed more mistakes on small and faint galaxies (F1 0.851 on the smallest quarter vs.\ 0.884 on the largest) and on Spaghetti. We tried three changes; none was kept.
+(a) \emph{Brightness matching}: the test sky brightness spans a wider range than the training one, so each training image was rescaled to the sky level of a random test image; one fold diverged and the others were slightly worse.
+(b) \emph{Object-centred crops}: the galaxy is found by region growing from the image centre, then cropped and enlarged up to $\times2.7$; worse alone, even on the smallest galaxies (0.833 vs.\ 0.857), and added to the final mix the leaderboard fell to 0.8755.
+(c) \emph{Distillation and label softening}~\cite{hinton2015distilling,northcutt2021confident}: DINOv2 trained on the final ensemble's probabilities, with the 104 training labels (3.5\%) that the ensemble contradicted with over 80\% confidence softened towards its opinion. Offline slightly up, leaderboard down: a third of those labels were Spaghetti, and on the test set the model moved 42 Spaghetti predictions to Riccioli. The ``doubtful'' labels were most likely consistent annotations, which the test set shares.
+
+\par\smallskip\noindent{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+\textbf{Variant} & \textbf{Offline} & \textbf{Public LB} \\
+\midrule
+(a) 5-fold EfficientNetV2-S + brightness matching & 0.790 $\pm$ 0.150 & 0.8649 \\
+(b) 5-fold EfficientNetV2-S on object-centred crops & 0.853 $\pm$ 0.011 & 0.8666 \\
+(c) 5-fold DINOv2 ViT-B/14, distilled, doubtful labels softened & 0.872 $\pm$ 0.017 & 0.8664 \\
+\bottomrule
+\end{tabular*}}\par\smallskip
+
+\textbf{Comparison.} The big steps were fine-tuning with augmentation targeted at the test set (0.4844 $\rightarrow$ 0.8253), a modern backbone, pseudo-labelling with 5-fold ensembles (0.8583), stronger pre-training (0.8670), and finally mixing families (0.8763). Offline and leaderboard scores agreed on architectures and ensembles, but not on changes to the training distribution (pseudo-labels, brightness, label softening): our validation images do not contain the test distortions, so the leaderboard decided those. Limitations: Spaghetti remains the weakest class (out-of-fold F1 0.56, mostly confused with Riccioli); one seed per configuration; the public leaderboard covers only part of the test set. Not tested: several seeds per family, and DINOv2 at higher resolution.
+
+% (the template's \mainbodyend goes here, then the references)
+
+% ============================== BLOCK 2: appendix ==============================
+\section{Team Contributions (mandatory)}
+\textbf{\textit{Luca Monti}}: data analysis and cleaning, validation protocol, E01--E09, GPU pipeline (Colab), final ensemble, report. [TODO: check]\\
+\textbf{\textit{Lydia Klouche}}: [TODO: e.g., final-ensemble variants (label-shift submission), report revision].\\
+\textbf{\textit{[TODO: Name3 Surname3]}}: [TODO].\\
+\textbf{\textit{[TODO: Name4 Surname4]}}: [TODO].
+
+\section{Use of AI and External Tools (mandatory)}
+We used \textbf{Claude Opus 5.5} (Anthropic, through the Claude app) throughout the project: it wrote most of the code of the notebooks and of the Colab launcher from our instructions and the course lab notebooks, ran data analyses (alien detection, overexposure, colour and brightness statistics, error analysis), proposed and implemented experiments with us (the object-centred crops and the brightness matching started from our ideas), assembled the final ensemble (notebook 11) and drafted this report, which we reviewed and edited. All runs were launched and checked by us, and the choices were ours. [TODO: other AI tools used by any team member, or remove this sentence.] Other tools: PyTorch, torchvision and timm (pre-trained weights from Hugging Face Hub), scikit-learn, papermill, Google Colab Pro+ (A100 GPUs), GitHub.
+
+\section{Additional Material (optional)}
+\begin{table}[h]\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}
+\toprule
+\textbf{Class} & \textbf{Images} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+\midrule
+Spaghetti & 181 & 0.640 & 0.492 & 0.556 \\
+Gemelli & 303 & 0.922 & 0.934 & 0.928 \\
+Gnocchi & 443 & 0.924 & 0.957 & 0.940 \\
+Ravioli & 343 & 0.916 & 0.956 & 0.936 \\
+Penne & 56 & 0.842 & 0.857 & 0.850 \\
+Fusilli con sbarra & 332 & 0.905 & 0.916 & 0.910 \\
+Fusilli stretti & 289 & 0.819 & 0.830 & 0.825 \\
+Riccioli & 438 & 0.793 & 0.788 & 0.790 \\
+Linguine & 237 & 0.936 & 0.932 & 0.934 \\
+Lasagna & 313 & 0.952 & 0.958 & 0.955 \\
+\bottomrule
+\end{tabular*}
+\caption{Final ensemble, out-of-fold on the 2,935 normal training images (weighted F1 0.877). Spaghetti images are mostly predicted as Riccioli (37), Ravioli (18) and Gnocchi (13).}
+\end{table}
+
+% ============================== BLOCK 3: BibTeX entries ==============================
+% @inproceedings{tan2019efficientnet, title={{EfficientNet}: Rethinking Model Scaling for Convolutional Neural Networks}, author={Tan, Mingxing and Le, Quoc V.}, booktitle={ICML}, year={2019}}
+% @inproceedings{tan2021efficientnetv2, title={{EfficientNetV2}: Smaller Models and Faster Training}, author={Tan, Mingxing and Le, Quoc V.}, booktitle={ICML}, year={2021}}
+% @inproceedings{liu2022convnext, title={A {ConvNet} for the 2020s}, author={Liu, Zhuang and Mao, Hanzi and Wu, Chao-Yuan and Feichtenhofer, Christoph and Darrell, Trevor and Xie, Saining}, booktitle={CVPR}, year={2022}}
+% @article{oquab2024dinov2, title={{DINOv2}: Learning Robust Visual Features without Supervision}, author={Oquab, Maxime and others}, journal={Transactions on Machine Learning Research}, year={2024}}
+% @inproceedings{lee2013pseudo, title={Pseudo-Label: The Simple and Efficient Semi-Supervised Learning Method for Deep Neural Networks}, author={Lee, Dong-Hyun}, booktitle={ICML Workshop on Challenges in Representation Learning}, year={2013}}
+% @article{saerens2002adjusting, title={Adjusting the Outputs of a Classifier to New a Priori Probabilities: A Simple Procedure}, author={Saerens, Marco and Latinne, Patrice and Decaestecker, Christine}, journal={Neural Computation}, volume={14}, number={1}, pages={21--41}, year={2002}}
+% @article{hinton2015distilling, title={Distilling the Knowledge in a Neural Network}, author={Hinton, Geoffrey and Vinyals, Oriol and Dean, Jeff}, journal={arXiv:1503.02531}, year={2015}}
+% @article{northcutt2021confident, title={Confident Learning: Estimating Uncertainty in Dataset Labels}, author={Northcutt, Curtis and Jiang, Lu and Chuang, Isaac}, journal={Journal of Artificial Intelligence Research}, volume={70}, pages={1373--1411}, year={2021}}
+% @misc{wightman2019timm, title={{PyTorch} Image Models}, author={Wightman, Ross}, howpublished={\url{https://github.com/huggingface/pytorch-image-models}}, year={2019}}
